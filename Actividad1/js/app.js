@@ -1,130 +1,164 @@
-console.log('App Shell de DevConnect inicializado correctamente.');
+const feedStatus = document.getElementById("firebase-status");
+const postsList = document.getElementById("posts-list");
+const postForm = document.getElementById("form-firestore-test");
+const postModal = document.getElementById("modal-post");
+const saveButton = document.getElementById("btn-guardar-firestore");
 
-const btnSync = document.getElementById('btn-sync');
-if (btnSync) {
-    btnSync.addEventListener('click', () => {
-        alert('Pronto aquí implementaremos la sincronización con Background Sync.');
-    });
+function setFeedStatus(message, isError) {
+    feedStatus.textContent = message;
+    feedStatus.classList.toggle("text-red-600", isError);
+    feedStatus.classList.toggle("text-gray-500", !isError);
 }
 
-if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js')
-        .then(registro => {
-            console.log('¡Éxito! Service Worker registrado correctamente.', registro);
-        })
-        .catch(error => {
-            console.warn('Error al registrar el Service Worker:', error);
-        });
-} else {
-    console.error('Este navegador no soporta Service Workers.');
-}
+function renderPosts(snapshot) {
+    postsList.replaceChildren();
 
-document.addEventListener('DOMContentLoaded', () => {
-    const formulario = document.getElementById('form-post');
-    const contenedorFeed = document.getElementById('feed');
-    const campoContenido = document.getElementById('input-contenido');
-
-    actualizarEstadoConexion();
-    window.addEventListener('online', actualizarEstadoConexion);
-    window.addEventListener('offline', actualizarEstadoConexion);
-
-    formulario.addEventListener('submit', async (evento) => {
-        evento.preventDefault();
-        const contenido = campoContenido.value.trim();
-        if (!contenido) return;
-
-        const nuevoPost = {
-            id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-            autor: 'Desarrollador Local',
-            tiempo: new Date().toLocaleString('es-MX'),
-            contenido
-        };
-
-        try {
-            await guardarEnIndexDB('posts', nuevoPost);
-            formulario.reset();
-            await cargarYRenderizarPosts();
-            mostrarMensaje('Publicación guardada en este dispositivo.');
-        } catch (error) {
-            console.error('No se pudo guardar la publicación en IndexedDB:', error);
-            mostrarMensaje('No se pudo guardar la publicación. Revisa la consola.', true);
-        }
-    });
-
-    contenedorFeed.addEventListener('click', async (evento) => {
-        const botonEliminar = evento.target.closest('[data-delete-id]');
-        if (!botonEliminar) return;
-
-        try {
-            await borrarDeIndexedDB('posts', botonEliminar.dataset.deleteId);
-            await cargarYRenderizarPosts();
-            mostrarMensaje('Publicación eliminada.');
-        } catch (error) {
-            console.error('No se pudo eliminar la publicación de IndexedDB:', error);
-            mostrarMensaje('No se pudo eliminar la publicación. Revisa la consola.', true);
-        }
-    });
-
-    cargarYRenderizarPosts().catch((error) => {
-        console.error('No se pudieron cargar las publicaciones de IndexedDB:', error);
-        mostrarMensaje('No se pudieron cargar las publicaciones. Revisa la consola.', true);
-    });
-});
-
-async function cargarYRenderizarPosts() {
-    const feed = document.getElementById('feed');
-    const posts = await obtenerDeIndexedDB('posts');
-    feed.replaceChildren();
-
-    if (posts.length === 0) {
-        const mensaje = document.createElement('p');
-        mensaje.className = 'text-center text-gray-500 py-4';
-        mensaje.textContent = 'No hay publicaciones locales todavía.';
-        feed.appendChild(mensaje);
+    if (snapshot.empty) {
+        setFeedStatus("Aún no hay publicaciones. ¡Comparte la primera!", false);
         return;
     }
 
-    posts.forEach(post => {
-        const tarjeta = document.createElement('article');
-        tarjeta.className = 'bg-white p-4 rounded-lg shadow mb-4 flex justify-between items-start';
+    setFeedStatus("", false);
+    snapshot.forEach((postDocument) => {
+        const post = postDocument.data();
+        const article = document.createElement("article");
+        article.className = "bg-white rounded-xl shadow-sm p-4 mb-3";
 
-        const contenidoTarjeta = document.createElement('div');
-        const autor = document.createElement('h2');
-        autor.className = 'font-bold text-gray-800 text-sm mb-1';
-        autor.textContent = post.autor;
+        const author = document.createElement("h2");
+        author.className = "font-semibold text-gray-800";
+        author.textContent = post.autor || "Autor desconocido";
 
-        const tiempo = document.createElement('p');
-        tiempo.className = 'text-xs text-gray-400 mb-2';
-        tiempo.textContent = post.tiempo;
+        const message = document.createElement("p");
+        message.className = "text-gray-700 mt-2 whitespace-pre-wrap";
+        message.textContent = post.mensaje || "";
 
-        const texto = document.createElement('p');
-        texto.className = 'text-gray-700';
-        texto.textContent = post.contenido;
+        const timestamp = document.createElement("p");
+        timestamp.className = "text-xs text-gray-500 mt-3";
+        const createdAt = post.createdAt;
+        timestamp.textContent = createdAt && typeof createdAt.toDate === "function"
+            ? createdAt.toDate().toLocaleString()
+            : postDocument.metadata.hasPendingWrites
+                ? "Guardando..."
+                : "";
 
-        const botonEliminar = document.createElement('button');
-        botonEliminar.type = 'button';
-        botonEliminar.dataset.deleteId = post.id;
-        botonEliminar.className = 'text-red-500 hover:text-red-700 text-xs p-1';
-        botonEliminar.setAttribute('aria-label', `Eliminar publicación de ${post.autor}`);
-        botonEliminar.textContent = 'Eliminar';
-
-        contenidoTarjeta.append(autor, tiempo, texto);
-        tarjeta.append(contenidoTarjeta, botonEliminar);
-        feed.appendChild(tarjeta);
+        article.append(author, message, timestamp);
+        postsList.append(article);
     });
 }
 
-function actualizarEstadoConexion() {
-    const indicador = document.getElementById('connection-status');
-    const conectado = navigator.onLine;
-    indicador.textContent = conectado ? 'En línea' : 'Sin conexión';
-    indicador.classList.toggle('text-green-200', conectado);
-    indicador.classList.toggle('text-yellow-200', !conectado);
+function connectToFirestore() {
+    const firestore = window.dbFirestore;
+    if (!firestore) {
+        const detail = window.firebaseInitializationError?.message;
+        setFeedStatus(
+            detail ? `Firebase no está disponible: ${detail}` : "Firebase no está disponible.",
+            true
+        );
+        return;
+    }
+
+    const persistenceReady = window.firebasePersistenceReady || Promise.resolve(false);
+    persistenceReady.then((persistenceEnabled) => {
+        if (!persistenceEnabled) {
+            console.warn("[Firebase] La app funcionará online sin persistencia local.");
+        }
+
+        firestore.collection("posts")
+            .orderBy("createdAt", "desc")
+            .onSnapshot(
+                renderPosts,
+                (error) => {
+                    console.error("[Firebase] No se pudieron cargar las publicaciones:", error);
+                    setFeedStatus(`No se pudieron cargar las publicaciones: ${error.message}`, true);
+                }
+            );
+    });
 }
 
-function mostrarMensaje(mensaje, esError = false) {
-    const estado = document.getElementById('app-status');
-    estado.textContent = mensaje;
-    estado.classList.toggle('text-red-600', esError);
-    estado.classList.toggle('text-gray-500', !esError);
+document.getElementById("btn-nuevo-post").addEventListener("click", () => {
+    postModal.classList.remove("hidden");
+    document.getElementById("input-autor").focus();
+});
+
+document.getElementById("btn-cerrar-modal").addEventListener("click", () => {
+    postModal.classList.add("hidden");
+});
+
+postModal.addEventListener("click", (event) => {
+    if (event.target === postModal) {
+        postModal.classList.add("hidden");
+    }
+});
+
+postForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+
+    const firestore = window.dbFirestore;
+    if (!firestore) {
+        const detail = window.firebaseInitializationError?.message;
+        setFeedStatus(detail ? `Firebase no está disponible: ${detail}` : "Firebase no está disponible.", true);
+        return;
+    }
+
+    const autor = document.getElementById("input-autor").value.trim();
+    const mensaje = document.getElementById("input-mensaje").value.trim();
+    if (!autor || !mensaje) {
+        return;
+    }
+
+    saveButton.disabled = true;
+    saveButton.setAttribute("aria-busy", "true");
+    setFeedStatus("Guardando publicación en Firebase...", false);
+
+    try {
+        const savePromise = firestore.collection("posts").add({
+            autor,
+            mensaje,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        postForm.reset();
+        postModal.classList.add("hidden");
+        setFeedStatus("Publicación guardada localmente; sincronizando con Firebase...", false);
+
+        savePromise.then(() => {
+            setFeedStatus("Publicación guardada correctamente en Firebase.", false);
+        }).catch((error) => {
+            console.error("[Firebase] No se pudo guardar la publicación:", error);
+            setFeedStatus(`No se pudo guardar la publicación: ${error.message}`, true);
+        });
+    } catch (error) {
+        console.error("[Firebase] No se pudo guardar la publicación:", error);
+        setFeedStatus(`No se pudo guardar la publicación: ${error.message}`, true);
+    } finally {
+        saveButton.disabled = false;
+        saveButton.removeAttribute("aria-busy");
+    }
+});
+
+document.getElementById("btn-sync").addEventListener("click", () => {
+    if (navigator.onLine) {
+        setFeedStatus("Firebase sincroniza los cambios automáticamente.", false);
+    } else {
+        setFeedStatus("Sin conexión: los cambios se sincronizarán al reconectarte.", false);
+    }
+});
+
+window.addEventListener("offline", () => {
+    setFeedStatus("Sin conexión. Firebase guardará los cambios pendientes localmente.", false);
+});
+
+window.addEventListener("online", () => {
+    setFeedStatus("Conexión restablecida. Sincronizando con Firebase...", false);
+});
+
+if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js")
+        .then((registration) => {
+            console.log("[PWA] Service Worker registrado:", registration.scope);
+        })
+        .catch((error) => {
+            console.warn("[PWA] No se pudo registrar el Service Worker:", error);
+        });
 }
+
+connectToFirestore();

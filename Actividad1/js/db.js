@@ -1,37 +1,69 @@
+// js/db.js - Estructura de IndexedDB con idb
 const DB_NAME = 'devconnect-db';
-const DB_VERSION = 1;
+const DB_VERSION = 2; // Versión 2 con soporte para cola offline
 const STORE_NAME = 'posts';
+const SYNC_STORE_NAME = 'sync-posts';
 
-// Inicialización de la Base de Datos 
+// Inicialización de la Base de Datos
 const dbPromise = idb.openDB(DB_NAME, DB_VERSION, {
-    upgrade(db) {
+    upgrade(db, oldVersion) {
         if (!db.objectStoreNames.contains(STORE_NAME)) {
             db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains(SYNC_STORE_NAME)) {
+            db.createObjectStore(SYNC_STORE_NAME, { keyPath: 'id' });
+            console.log('[IndexedDB] Almacén de sincronización "sync-posts" creado.');
         }
     }
 });
 
-// Insertar o Actualizar un registro
-async function guardarEnIndexDB(tabla, objeto) {
+// OPERACIONES SOBRE EL FEED LOCAL ('posts')
+async function guardarPost(post) {
     const db = await dbPromise;
-    const tx = db.transaction(tabla, 'readwrite');
-    const store = tx.objectStore(tabla);
-    await store.put(objeto);
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    await tx.objectStore(STORE_NAME).put(post);
     await tx.done;
-    return objeto;
+    console.log('[DB] Post guardado en IndexedDB:', post.id);
 }
 
-// Obtener todos los registros de una tabla
-async function obtenerDeIndexedDB(tabla) {
+async function obtenerPosts() {
     const db = await dbPromise;
-    return await db.getAll(tabla);
+    return await db.getAll(STORE_NAME);
 }
 
-// Borrar un registro por su ID
-async function borrarDeIndexedDB(tabla, id) {
+async function eliminarPost(id) {
     const db = await dbPromise;
-    const tx = db.transaction(tabla, 'readwrite');
-    const store = tx.objectStore(tabla);
-    await store.delete(id);
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    await tx.objectStore(STORE_NAME).delete(id);
     await tx.done;
+    console.log('[DB] Post eliminado de IndexedDB:', id);
+}
+
+async function limpiarPostsLocales() {
+    const db = await dbPromise;
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    await tx.objectStore(STORE_NAME).clear();
+    await tx.done;
+}
+
+// OPERACIONES SOBRE LA COLA DE SINCRONIZACIÓN ('sync-posts')
+async function guardarEnColaSync(post) {
+    const db = await dbPromise;
+    const tx = db.transaction(SYNC_STORE_NAME, 'readwrite');
+    await tx.objectStore(SYNC_STORE_NAME).put(post);
+    await tx.done;
+    console.log('[DB] Post encolado en sync-posts:', post.id);
+}
+
+async function obtenerColaSync() {
+    const db = await dbPromise;
+    return await db.getAll(SYNC_STORE_NAME);
+}
+
+async function eliminarDeColaSync(id) {
+    const db = await dbPromise;
+    const tx = db.transaction(SYNC_STORE_NAME, 'readwrite');
+    await tx.objectStore(SYNC_STORE_NAME).delete(id);
+    await tx.done;
+    console.log('[DB] Post retirado de sync-posts:', id);
 }
