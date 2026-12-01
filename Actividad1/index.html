@@ -28,34 +28,38 @@
     <!-- Header / Top App Bar -->
     <header class="bg-blue-600 text-white p-4 shadow-md sticky top-0 z-10 flex justify-between items-center">
         <h1 class="text-xl font-bold"><i class="fa-solid fa-code"></i> DevConnect</h1>
+        <span id="connection-status" class="text-xs text-green-200" aria-live="polite">En línea</span>
         <button id="btn-sync" class="hover:text-blue-200">
             <i class="fa-solid fa-rotate"></i>
         </button>
     </header>
 
     <!-- Área Principal de Contenido (Scrollable) -->
-    <main class="flex-1 overflow-y-auto p-4 pb-20" id="feed">
-        
-        <!-- Tarjeta de Publicación de Ejemplo -->
-        <article class="bg-white p-4 rounded-lg shadow mb-4">
-            <div class="flex items-center mb-3">
-                <div class="w-10 h-10 rounded-full bg-blue-300 flex items-center justify-center text-white font-bold mr-3">
-                    P
+    <main class="flex-1 overflow-y-auto p-4 pb-20">
+        <section class="bg-white p-4 rounded-lg shadow mb-4" aria-labelledby="form-title">
+            <h2 id="form-title" class="font-bold text-gray-800 mb-3">Crear publicación</h2>
+            <form id="form-post">
+                <label for="input-contenido" class="block text-sm text-gray-700 mb-1">¿Qué quieres compartir?</label>
+                <textarea
+                    id="input-contenido"
+                    name="contenido"
+                    rows="3"
+                    maxlength="500"
+                    required
+                    class="w-full border border-gray-300 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    placeholder="Escribe una publicación..."
+                ></textarea>
+                <div class="flex justify-between items-center mt-3">
+                    <p id="app-status" class="text-sm text-gray-500" role="status" aria-live="polite"></p>
+                    <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700">
+                        Guardar
+                    </button>
                 </div>
-                <div>
-                    <h2 class="font-bold text-gray-800">Profesor Web</h2>
-                    <p class="text-xs text-gray-500">Hace 2 minutos</p>
-                </div>
-            </div>
-            <p class="text-gray-700">¡Bienvenidos a nuestra red social de la clase! Pronto esta app funcionará 100% sin conexión. 🚀</p>
-        </article>
-
+            </form>
+        </section>
+        <section id="feed" aria-label="Publicaciones guardadas">
+        </section>
     </main>
-
-    <!-- Botón Flotante para nueva publicación (FAB) -->
-    <button class="fixed bottom-20 right-4 bg-blue-600 text-white w-14 h-14 rounded-full shadow-lg text-2xl flex items-center justify-center hover:bg-blue-700 transition">
-        <i class="fa-solid fa-pen"></i>
-    </button>
 
     <!-- Barra de Navegación Inferior (Bottom Navigation) -->
     <nav class="bg-white border-t border-gray-200 fixed bottom-0 w-full flex justify-around p-3 text-gray-500 pb-safe">
